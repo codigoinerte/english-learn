@@ -6,6 +6,7 @@ import ResetPassword from './routes/ResetPassword'
 import Settings from './routes/Settings'
 import Translator from './routes/Translator'
 import History from './routes/History'
+import WordsHub from './routes/WordsHub'
 import ProtectedRoute from './auth/ProtectedRoute'
 
 export default function App() {
@@ -17,7 +18,7 @@ export default function App() {
         <Route element={<Layout />}>
           <Route index element={<Translator />} />
           <Route path="history" element={<History />} />
-          <Route path="words" element={<Placeholder title="Palabras de la semana / mes" stage="E8" />} />
+          <Route path="words" element={<WordsHub />} />
           <Route path="settings" element={<Settings />} />
         </Route>
       </Route>

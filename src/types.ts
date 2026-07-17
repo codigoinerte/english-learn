@@ -66,5 +66,6 @@ export interface SearchRecord {
   result: TranslationResult
   used_ai: boolean
   difficulty: Difficulty | null
+  hit_count: number
   created_at: string
 }
