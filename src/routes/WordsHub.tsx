@@ -13,6 +13,7 @@ import {
 import TranslationCard from '../components/TranslationCard'
 import ActivityRunner from '../components/ActivityRunner'
 import ApiKeyGate from '../components/ApiKeyGate'
+import Spinner from '../components/Spinner'
 import type { SearchRecord } from '../types'
 
 function friendlyError(raw: string): string {
@@ -112,7 +113,7 @@ export default function WordsHub() {
     }
   }
 
-  if (loading) return <p className="opacity-60">Cargando…</p>
+  if (loading) return <Spinner />
   if (error)
     return (
       <div>

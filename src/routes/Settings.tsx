@@ -10,6 +10,7 @@ import {
   testConnection,
 } from '../ai/provider'
 import Dropdown from '../components/Dropdown'
+import Spinner from '../components/Spinner'
 import type { Provider } from '../types'
 
 const PROVIDERS: Provider[] = ['openai', 'anthropic', 'gemini', 'openrouter', 'custom']
@@ -90,7 +91,7 @@ export default function Settings() {
     }
   }
 
-  if (loading) return <p className="opacity-60">Cargando ajustes…</p>
+  if (loading) return <Spinner label="Cargando ajustes…" />
 
   const freeform = isFreeformModel(provider)
   const modelOptions = MODELS[provider].map((m) => ({ value: m.id, label: m.label }))

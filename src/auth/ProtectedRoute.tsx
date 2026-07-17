@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from './AuthProvider'
+import Spinner from '../components/Spinner'
 
 export default function ProtectedRoute() {
   const { session, loading } = useAuth()
@@ -7,8 +8,8 @@ export default function ProtectedRoute() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-slate-400">
-        Cargando…
+      <div className="flex min-h-screen items-center justify-center bg-base-200">
+        <Spinner />
       </div>
     )
   }

@@ -4,6 +4,7 @@ import { useSettings } from '../hooks/useSettings'
 import { listSearches, deleteSearch } from '../lib/searches'
 import TranslationCard from '../components/TranslationCard'
 import ActivityRunner from '../components/ActivityRunner'
+import Spinner from '../components/Spinner'
 import type { SearchRecord } from '../types'
 
 export default function History() {
@@ -47,7 +48,7 @@ export default function History() {
     }
   }
 
-  if (loading) return <p className="opacity-60">Cargando historial…</p>
+  if (loading) return <Spinner label="Cargando historial…" />
   if (error)
     return (
       <div>
