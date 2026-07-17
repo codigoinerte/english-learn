@@ -11,6 +11,7 @@ import {
   type DiffGroup,
 } from '../lib/words'
 import TranslationCard from '../components/TranslationCard'
+import ActivityRunner from '../components/ActivityRunner'
 import ApiKeyGate from '../components/ApiKeyGate'
 import type { SearchRecord } from '../types'
 
@@ -64,6 +65,7 @@ export default function WordsHub() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selected, setSelected] = useState<SearchRecord | null>(null)
+  const [practice, setPractice] = useState<SearchRecord | null>(null)
   const [classifying, setClassifying] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
 
@@ -127,7 +129,15 @@ export default function WordsHub() {
         <button onClick={() => setSelected(null)} className="btn btn-ghost btn-sm mb-3 text-primary">
           ← Volver a Palabras
         </button>
-        <TranslationCard result={selected.result} settings={settings} readOnly />
+        <TranslationCard
+          result={selected.result}
+          settings={settings}
+          readOnly
+          onPractice={() => setPractice(selected)}
+        />
+        {practice && settings && (
+          <ActivityRunner record={practice} settings={settings} onClose={() => setPractice(null)} />
+        )}
       </div>
     )
 

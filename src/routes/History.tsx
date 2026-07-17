@@ -3,6 +3,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { useSettings } from '../hooks/useSettings'
 import { listSearches, deleteSearch } from '../lib/searches'
 import TranslationCard from '../components/TranslationCard'
+import ActivityRunner from '../components/ActivityRunner'
 import type { SearchRecord } from '../types'
 
 export default function History() {
@@ -13,6 +14,7 @@ export default function History() {
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<SearchRecord | null>(null)
+  const [practice, setPractice] = useState<SearchRecord | null>(null)
 
   useEffect(() => {
     if (!user) return
@@ -65,7 +67,15 @@ export default function History() {
           <button onClick={() => setSelected(null)} className="btn btn-ghost btn-sm mb-3 text-primary">
             ← Volver al historial
           </button>
-          <TranslationCard result={selected.result} settings={settings} readOnly />
+          <TranslationCard
+            result={selected.result}
+            settings={settings}
+            readOnly
+            onPractice={() => setPractice(selected)}
+          />
+          {practice && settings && (
+            <ActivityRunner record={practice} settings={settings} onClose={() => setPractice(null)} />
+          )}
         </div>
       ) : (
         <>

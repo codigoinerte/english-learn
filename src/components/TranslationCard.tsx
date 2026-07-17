@@ -10,11 +10,19 @@ interface Props {
   settings: UserSettings | null
   readOnly?: boolean
   variant?: 'full' | 'details'
+  /** Si se provee, muestra un botón "Practicar" (requiere key). */
+  onPractice?: () => void
 }
 
 const LANG_LABEL: Record<string, string> = { en: 'Inglés', es: 'Español' }
 
-export default function TranslationCard({ result, settings, readOnly, variant = 'full' }: Props) {
+export default function TranslationCard({
+  result,
+  settings,
+  readOnly,
+  variant = 'full',
+  onPractice,
+}: Props) {
   const canEnrich = Boolean(settings?.provider && settings?.api_key)
   const [extra, setExtra] = useState<Record<number, Example[]>>({})
   const [busyIdx, setBusyIdx] = useState<number | null>(null)
@@ -60,6 +68,11 @@ export default function TranslationCard({ result, settings, readOnly, variant = 
               </div>
             </div>
             <p className="mt-3 text-xl text-primary">{result.primaryTranslation}</p>
+            {onPractice && canEnrich && (
+              <button onClick={onPractice} className="btn btn-primary btn-sm mt-3 self-start">
+                🎯 Practicar
+              </button>
+            )}
           </>
         )}
 
