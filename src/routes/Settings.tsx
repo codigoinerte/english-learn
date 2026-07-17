@@ -20,6 +20,7 @@ export default function Settings() {
   const [apiKey, setApiKey] = useState('')
   const [model, setModel] = useState(defaultModel('openai'))
   const [baseUrl, setBaseUrl] = useState('')
+  const [unsplashKey, setUnsplashKey] = useState('')
   const [showKey, setShowKey] = useState(false)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -34,6 +35,7 @@ export default function Settings() {
         if (s?.api_key) setApiKey(s.api_key)
         if (s?.model) setModel(s.model)
         if (s?.base_url) setBaseUrl(s.base_url)
+        if (s?.unsplash_key) setUnsplashKey(s.unsplash_key)
       })
       .catch((e) => setMsg({ kind: 'err', text: e.message }))
       .finally(() => setLoading(false))
@@ -60,6 +62,7 @@ export default function Settings() {
         apiKey: apiKey.trim() || null,
         model,
         baseUrl: effectiveBaseUrl(),
+        unsplashKey: unsplashKey.trim() || null,
       })
       setMsg({ kind: 'ok', text: 'Configuración guardada.' })
     } catch (e) {
@@ -183,6 +186,30 @@ export default function Settings() {
             </div>
             <span className="mt-1 text-xs opacity-60">
               Se guarda en tu cuenta (protegida por RLS) para usarla desde cualquier dispositivo.
+            </span>
+          </label>
+
+          <label className="form-control w-full">
+            <span className="label-text mb-1">Unsplash Access Key (opcional)</span>
+            <input
+              type="password"
+              value={unsplashKey}
+              onChange={(e) => setUnsplashKey(e.target.value)}
+              placeholder="Para imágenes relacionadas"
+              className="input input-bordered w-full font-mono text-sm"
+              autoComplete="off"
+            />
+            <span className="mt-1 text-xs opacity-60">
+              Gratis en{' '}
+              <a
+                href="https://unsplash.com/developers"
+                target="_blank"
+                rel="noreferrer"
+                className="link"
+              >
+                unsplash.com/developers
+              </a>
+              . Habilita fotos relacionadas en cada traducción.
             </span>
           </label>
 

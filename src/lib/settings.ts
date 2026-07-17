@@ -18,6 +18,7 @@ export interface SaveSettingsInput {
   apiKey: string | null
   model: string | null
   baseUrl?: string | null
+  unsplashKey?: string | null
   nativeLang?: 'es' | 'en'
 }
 
@@ -29,6 +30,7 @@ export async function saveSettings(input: SaveSettingsInput): Promise<void> {
       api_key: input.apiKey,
       model: input.model,
       base_url: input.baseUrl ?? null,
+      unsplash_key: input.unsplashKey ?? null,
       native_lang: input.nativeLang ?? 'es',
     },
     { onConflict: 'user_id' },

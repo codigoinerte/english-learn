@@ -16,6 +16,8 @@ export interface UserSettings {
   model: string | null
   /** URL base para proveedores OpenAI-compatibles ('custom'). */
   base_url: string | null
+  /** Access Key de Unsplash (opcional, para imágenes relacionadas). */
+  unsplash_key: string | null
   native_lang: Lang
 }
 

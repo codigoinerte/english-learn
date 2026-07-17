@@ -22,15 +22,17 @@ create table if not exists public.user_settings (
   user_id     uuid primary key references auth.users (id) on delete cascade,
   provider    text,
   api_key     text,
-  model       text,
-  base_url    text,
-  native_lang text not null default 'es' check (native_lang in ('es', 'en')),
+  model        text,
+  base_url     text,
+  unsplash_key text,
+  native_lang  text not null default 'es' check (native_lang in ('es', 'en')),
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
 
--- Si la tabla ya existía de una versión previa, añade la columna nueva.
+-- Si la tabla ya existía de una versión previa, añade las columnas nuevas.
 alter table public.user_settings add column if not exists base_url text;
+alter table public.user_settings add column if not exists unsplash_key text;
 
 -- provider admite: openai | anthropic | gemini | openrouter | custom
 alter table public.user_settings drop constraint if exists user_settings_provider_check;

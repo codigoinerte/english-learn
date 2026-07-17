@@ -4,6 +4,7 @@ import { generateMoreExamples } from '../ai/translate'
 import ExampleList from './ExampleList'
 import ChunkBreakdown from './ChunkBreakdown'
 import ApiKeyGate from './ApiKeyGate'
+import ImagesSection from './ImagesSection'
 
 interface Props {
   result: TranslationResult
@@ -145,7 +146,16 @@ export default function TranslationCard({
         {result.notes && (
           <div className="mt-5 rounded-lg bg-base-200 p-3 text-sm">💡 {result.notes}</div>
         )}
+
+        {settings?.unsplash_key && (
+          <ImagesSection query={englishTerm(result)} unsplashKey={settings.unsplash_key} />
+        )}
       </div>
     </div>
   )
+}
+
+/** Elige el término en inglés para buscar imágenes. */
+function englishTerm(result: TranslationResult): string {
+  return result.detectedLang === 'en' ? result.input : result.primaryTranslation
 }
