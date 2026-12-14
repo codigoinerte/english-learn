@@ -1,0 +1,105 @@
+services:
+  db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./init-db:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "54322:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  gotrue:
+    image: supabase/gotrue:v2.170.0
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: http://localhost:8000
+      GOTRUE_SITE_URL: http://localhost:5173
+      GOTRUE_URI_ALLOW_LIST: "http://localhost:5173/*"
+      GOTRUE_DB_DRIVER: postgres
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-postgres}?search_path=auth
+      GOTRUE_JWT_SECRET: ${JWT_SECRET}
+      GOTRUE_JWT_EXP: 3600
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_DISABLE_SIGNUP: "false"
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_MAILER_AUTOCONFIRM: "true"
+      GOTRUE_SMTP_HOST: mailhog
+      GOTRUE_SMTP_PORT: 1025
+      GOTRUE_SMTP_ADMIN_EMAIL: admin@example.com
+      GOTRUE_MAILER_URLPATHS_RECOVERY: /reset-password
+      # Login con Google. GoTrue no arranca si el provider está habilitado sin client id/secret,
+      # por eso hay valores por defecto "not-configured": el stack levanta igual y el botón solo
+      # funciona cuando pones GOOGLE_CLIENT_ID / GOOGLE_SECRET reales en docker/.env.
+      GOTRUE_EXTERNAL_GOOGLE_ENABLED: "true"
+      GOTRUE_EXTERNAL_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-not-configured}
+      GOTRUE_EXTERNAL_GOOGLE_SECRET: ${GOOGLE_SECRET:-not-configured}
+      GOTRUE_EXTERNAL_GOOGLE_REDIRECT_URI: http://localhost:8000/auth/v1/callback
+
+  rest:
+    image: postgrest/postgrest:v12.2.0
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-postgres}
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: ${JWT_SECRET}
+      PGRST_JWT_ROLE_CLAIM_KEY: .role
+      PGRST_DB_USE_LEGACY_GUCS: "false"
+
+  db-migrate:
+    image: postgres:15-alpine
+    depends_on:
+      gotrue:
+        condition: service_started
+    volumes:
+      - ./sql/01-auth-helpers.sql:/auth-helpers.sql:ro
+      - ../supabase/schema.sql:/schema.sql:ro
+      - ./sql/02-grants.sql:/grants.sql:ro
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    entrypoint: >
+      sh -c "until pg_isready -h db -U postgres; do sleep 1; done;
+             until psql -h db -U postgres -d ${POSTGRES_DB:-postgres} -tAc \"select to_regclass('auth.users')\" | grep -q auth.users; do
+               echo 'esperando a que gotrue cree auth.users...'; sleep 1;
+             done;
+             sed \"s/__AUTHENTICATOR_PASSWORD__/$$PGPASSWORD/\" /auth-helpers.sql > /tmp/auth-helpers.sql &&
+             psql -h db -U postgres -d ${POSTGRES_DB:-postgres} -v ON_ERROR_STOP=1 -f /tmp/auth-helpers.sql &&
+             psql -h db -U postgres -d ${POSTGRES_DB:-postgres} -v ON_ERROR_STOP=1 -f /schema.sql &&
+             psql -h db -U postgres -d ${POSTGRES_DB:-postgres} -v ON_ERROR_STOP=1 -f /grants.sql"
+    restart: "no"
+
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    restart: unless-stopped
+    ports:
+      - "8026:8025"
+
+  nginx:
+    image: nginx:alpine
+    restart: unless-stopped
+    depends_on:
+      - gotrue
+      - rest
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+
+volumes:
+  db-data:
