@@ -123,3 +123,29 @@ create policy "own activities" on public.activities
   for all
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
+
+-- ---------------------------------------------------------------------------
+-- activity_attempts: historial de intentos de una actividad de práctica
+-- ---------------------------------------------------------------------------
+create table if not exists public.activity_attempts (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       uuid not null references auth.users (id) on delete cascade,
+  activity_id   uuid not null references public.activities (id) on delete cascade,
+  correct_count integer not null default 0,
+  total_count   integer not null default 0,
+  taken_at      timestamptz not null default now()
+);
+
+create index if not exists activity_attempts_activity_idx
+  on public.activity_attempts (activity_id, taken_at desc);
+
+create index if not exists activity_attempts_user_idx
+  on public.activity_attempts (user_id, taken_at desc);
+
+alter table public.activity_attempts enable row level security;
+
+drop policy if exists "own activity attempts" on public.activity_attempts;
+create policy "own activity attempts" on public.activity_attempts
+  for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);

@@ -1,23 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
 import { generateActivities, evaluateSentence } from '../ai/activities'
-import { saveActivity, setActivityStatus } from '../lib/activities'
-import type { ActivitySet, SearchRecord, UserSettings } from '../types'
+import { saveActivity, setActivityStatus, recordAttempt } from '../lib/activities'
+import { normalizeText } from '../lib/text'
+import type { ActivityRecord, ActivitySet, SearchRecord, UserSettings } from '../types'
 
 interface Props {
-  record: SearchRecord
+  /** Traducción sobre la que generar la práctica (flujo "nueva práctica"). */
+  record?: SearchRecord
+  /** Actividad ya guardada a retomar/revisar (flujo "continuar desde Actividades") — si se pasa, no se regenera con IA. */
+  existingActivity?: ActivityRecord
+  /** Título alternativo cuando no hay `record` (p.ej. la búsqueda original ya no existe). */
+  title?: string
   settings: UserSettings
   onClose: () => void
 }
 
-function norm(s: string) {
-  return s.trim().toLowerCase().replace(/[.!?¿¡"']/g, '')
-}
-
-export default function ActivityRunner({ record, settings, onClose }: Props) {
+export default function ActivityRunner({ record, existingActivity, title, settings, onClose }: Props) {
   const [set, setSet] = useState<ActivitySet | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const activityId = useRef<string | null>(null)
+  const activityId = useRef<string | null>(existingActivity?.id ?? null)
 
   // Respuestas y estado por ejercicio
   const [answers, setAnswers] = useState<Record<number, string | number>>({})
@@ -26,8 +28,18 @@ export default function ActivityRunner({ record, settings, onClose }: Props) {
   const [evaluating, setEvaluating] = useState<number | null>(null)
 
   useEffect(() => {
+    if (existingActivity) {
+      setSet(existingActivity.payload)
+      setLoading(false)
+      return
+    }
+    if (!record) {
+      setError('Falta la traducción para generar la práctica.')
+      setLoading(false)
+      return
+    }
     let active = true
-    generateActivities(record.result, settings)
+    generateActivities(record.result, settings, record.id)
       .then(async (s) => {
         if (!active) return
         setSet(s)
@@ -38,19 +50,36 @@ export default function ActivityRunner({ record, settings, onClose }: Props) {
     return () => {
       active = false
     }
-  }, [record.id]) // eslint-disable-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [record?.id, existingActivity?.id])
+
+  const exercises = set?.exercises ?? []
+  const gradable = exercises.filter((e) => e.type !== 'open')
+  const correctCount = exercises.reduce((acc, e, i) => {
+    if (!checked[i]) return acc
+    if (e.type === 'mcq') return acc + (answers[i] === e.answerIndex ? 1 : 0)
+    if (e.type === 'fill') return acc + (normalizeText(String(answers[i] ?? '')) === normalizeText(e.answer) ? 1 : 0)
+    return acc
+  }, 0)
 
   function finishAndClose() {
-    if (activityId.current) setActivityStatus(activityId.current, 'done').catch(() => {})
+    if (activityId.current) {
+      setActivityStatus(activityId.current, 'done').catch(() => {})
+      if (gradable.length > 0) {
+        recordAttempt(activityId.current, settings.user_id, correctCount, gradable.length).catch(() => {})
+      }
+    }
     onClose()
   }
+
+  const headerTitle = record?.input ?? title ?? 'Actividad'
 
   async function evaluate(idx: number, prompt: string) {
     const sentence = String(answers[idx] ?? '').trim()
     if (!sentence) return
     setEvaluating(idx)
     try {
-      const fb = await evaluateSentence(record.input, prompt, sentence, settings)
+      const fb = await evaluateSentence(headerTitle, prompt, sentence, settings)
       setFeedback((f) => ({ ...f, [idx]: fb }))
     } catch (e) {
       setFeedback((f) => ({ ...f, [idx]: `Error: ${e instanceof Error ? e.message : e}` }))
@@ -58,15 +87,6 @@ export default function ActivityRunner({ record, settings, onClose }: Props) {
       setEvaluating(null)
     }
   }
-
-  const exercises = set?.exercises ?? []
-  const gradable = exercises.filter((e) => e.type !== 'open')
-  const correctCount = exercises.reduce((acc, e, i) => {
-    if (!checked[i]) return acc
-    if (e.type === 'mcq') return acc + (answers[i] === e.answerIndex ? 1 : 0)
-    if (e.type === 'fill') return acc + (norm(String(answers[i] ?? '')) === norm(e.answer) ? 1 : 0)
-    return acc
-  }, 0)
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4">
@@ -76,7 +96,7 @@ export default function ActivityRunner({ record, settings, onClose }: Props) {
             <div>
               <h2 className="text-lg font-semibold">Práctica</h2>
               <p className="text-sm opacity-60">
-                sobre: <span className="font-medium">{record.input}</span>
+                sobre: <span className="font-medium">{headerTitle}</span>
               </p>
             </div>
             <button onClick={finishAndClose} className="btn btn-ghost btn-sm btn-circle">
@@ -170,12 +190,12 @@ export default function ActivityRunner({ record, settings, onClose }: Props) {
                         {checked[i] ? (
                           <p
                             className={`mt-2 text-sm ${
-                              norm(String(answers[i] ?? '')) === norm(ex.answer)
+                              normalizeText(String(answers[i] ?? '')) === normalizeText(ex.answer)
                                 ? 'text-success'
                                 : 'text-error'
                             }`}
                           >
-                            {norm(String(answers[i] ?? '')) === norm(ex.answer)
+                            {normalizeText(String(answers[i] ?? '')) === normalizeText(ex.answer)
                               ? '¡Correcto!'
                               : `Respuesta: ${ex.answer}`}
                           </p>
