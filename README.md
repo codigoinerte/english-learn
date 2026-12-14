@@ -61,15 +61,17 @@ Las llamadas a los modelos de IA salen **directamente desde el navegador** del u
 
 ## Desarrollo local
 
-Requisitos: **Node 18 o superior** y, para el backend local, Docker con Docker Compose.
-
 ```bash
 git clone https://github.com/<tu-usuario>/english-learn.git
 cd english-learn
-npm install
 ```
 
-Elige una de las dos formas de tener el backend.
+Elige una de las dos formas de ejecutar la app:
+
+| | Requisitos | Qué levanta |
+|---|---|---|
+| **Opción A:** Supabase cloud | Node 18 o superior | Solo el frontend (`npm run dev`); el backend es tu proyecto de Supabase |
+| **Opción B:** todo en Docker | Docker con Docker Compose (no necesitas Node) | Frontend y backend completos con un solo comando |
 
 ### Opción A: Supabase cloud
 
@@ -315,7 +317,10 @@ restaurar en una base vacía: `gunzip -c backup.sql.gz | docker compose exec -T 
 | Síntoma | Causa probable |
 |---|---|
 | El botón de Google lleva a un error `redirect_uri_mismatch` | El URI `https://tudominio.com/auth/v1/callback` no está en el cliente OAuth, o `API_EXTERNAL_URL` no coincide con el dominio |
+| Tras el login con Google acabas en `localhost:8000` con `bad_oauth_state` | GoTrue sigue con las URLs de desarrollo: define `SITE_URL` y `API_EXTERNAL_URL` con tu dominio en `docker/.env` y recrea con `docker compose up -d gotrue` (un `restart` no relee el `.env`). Comprueba con `curl -s -o /dev/null -D - "https://tudominio.com/auth/v1/authorize?provider=google" \| grep -i location`: el `redirect_uri` debe ser tu dominio |
 | Google responde "acceso bloqueado" o "app no verificada" | La pantalla de consentimiento sigue en "Testing" y tu correo no es usuario de prueba |
+| `Bind for ...:8000 failed: port is already allocated` | Otro servicio del servidor ya usa ese puerto. Cambia `WEB_PORT` en `docker/.env` (por ejemplo `8010`) y ejecuta `docker compose up -d`. Averigua quién lo usa con `sudo ss -ltnp \| grep :8000` |
+| Caddy falla con el mismo error en los puertos 80 o 443 | Ya hay un nginx/Apache en el servidor. No actives el perfil `https`: usa tu proxy apuntando a `http://127.0.0.1:<WEB_PORT>` (ver "Usar tu propio proxy en vez de Caddy") |
 | Caddy no obtiene el certificado | El DNS aún no apunta al servidor, o los puertos 80/443 están cerrados o en uso. Revisa `docker compose logs caddy` |
 | La app carga pero el login falla con `Failed to fetch` | `web` no tiene `ANON_KEY`: revisa `docker/.env` y que `docker compose logs web` muestre `config.js generado` |
 | Tras iniciar sesión vuelve a `/login` o a una URL rara | `SITE_URL` no coincide con el dominio real (revisa también `GOTRUE_URI_ALLOW_LIST`) |
