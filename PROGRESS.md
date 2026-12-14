@@ -179,7 +179,7 @@ nivel fluctúa el practicante en base a sus resultados.
 
 Motivo: evitar la latencia de arranque ("cold start") del proyecto Supabase cloud cuando está
 inactivo. Se agregó un stack local liviano — **Postgres + GoTrue (auth) + PostgREST (REST+RLS) +
-nginx + Mailhog** — que replica el mismo esquema (`supabase/schema.sql`) y las mismas policies RLS,
+nginx + Mailpit** — que replica el mismo esquema (`supabase/schema.sql`) y las mismas policies RLS,
 sin tocar el código de la app (`src/lib/supabase.ts`, `src/auth/AuthProvider.tsx`).
 
 ### Uso
@@ -326,3 +326,45 @@ El login/registro es ahora un botón **"Continuar con Google"** (`AuthProvider.s
   no validan que la fila referenciada sea del mismo usuario (la policy solo mira `user_id`); no hay
   límite de longitud en `searches.input`; la API key de IA se guarda en texto plano en `user_settings`
   (protegida por RLS, pero legible desde el navegador si hubiera XSS).
+
+---
+
+### ✅ Todo en un solo Docker: frontend + backend (implementado)
+
+Antes había que levantar dos cosas (el stack de `docker/` y `npm run dev`). Ahora `docker compose up -d
+--build` (o `npm run docker:up`) levanta **todo**, y con el perfil `https` también el HTTPS del VPS.
+
+- **Contenedor `web`** (reemplaza al antiguo `nginx`): `nginxinc/nginx-unprivileged:alpine-slim`, sin
+  root y sin capacidades. Sirve el frontend estático y hace de proxy de `/auth/v1` (GoTrue) y `/rest/v1`
+  (PostgREST), así app y API comparten origen. Sigue en el puerto 8000, por lo que el redirect de Google
+  (`http://localhost:8000/auth/v1/callback`) no cambió.
+- **`Dockerfile` multi-stage** en la raíz: Node compila (con caché de `npm ci` de BuildKit) y solo los
+  estáticos pasan a la imagen final (**19.7 MB**). Los estáticos se pre-comprimen con gzip
+  (`gzip_static`: el bundle baja de 457 KB a 131 KB). `.dockerignore` deja fuera `.env`, `node_modules`
+  y `.git`.
+- **Config de runtime, no de build**: `docker/web/40-runtime-config.sh` escribe `/config.js`
+  (`window.__ENV__`) al arrancar con `SUPABASE_ANON_KEY` (y `SUPABASE_URL` opcional; vacío = mismo
+  origen). `src/lib/supabase.ts` lo lee primero y cae a `VITE_*` en `npm run dev`. Una sola imagen sirve
+  para cualquier dominio, sin recompilar. `public/config.js` es el placeholder vacío para desarrollo.
+  `config.js` se excluye de la pre-compresión: un `.gz` viejo taparía el generado.
+- **Perfiles de Compose** (`COMPOSE_PROFILES` en `docker/.env`): `dev` = Mailpit; `https` = Caddy
+  (`docker/Caddyfile`, usa `DOMAIN`) con Let's Encrypt automático.
+- **Mailpit en lugar de Mailhog**: 392 MB → 30 MB. Mismos puertos SMTP/UI (UI en `localhost:8026`).
+- **nginx robusto al arranque**: `set $upstream` + `resolver 127.0.0.11` resuelve gotrue/rest en cada
+  petición; con `proxy_pass` literal nginx no arranca si el upstream aún no existe en el DNS de Docker.
+  CORS acotado a `localhost` (solo hace falta para `npm run dev` en :5173); en producción no se concede
+  a ningún origen ajeno.
+- **`GOTRUE_URI_ALLOW_LIST`** pasa a `SITE_URL/*` + `EXTRA_REDIRECT_URLS` (en desarrollo
+  `http://localhost:5173/*`; por defecto, `SITE_URL/*` de nuevo).
+
+**Verificado**: estáticos, SPA fallback, asset inexistente → 404 real, `immutable` en `/assets`,
+`no-store` en `config.js`, gzip, proxy de auth y rest (incluida la query del authorize de Google),
+preflight CORS (permitido desde `localhost:5173`, denegado a un origen ajeno), proceso sin root
+(`CapEff=0`, `NoNewPrivs=1`). **En un navegador real** (agent-browser): carga sin errores de consola,
+registro por la UI (`POST /auth/v1/signup`), lectura de `user_settings` y guardado de una traducción
+(`POST /rest/v1/searches` → 201, fila confirmada en Postgres). Perfil `https` probado con
+`DOMAIN=localhost` (HTTPS con CA interna de Caddy). **No probado**: un VPS real (DNS, Let's Encrypt,
+SMTP, Google en producción).
+
+**Gotcha**: el aviso de Compose por `${ANON_KEY}` vacío significa que falta `ANON_KEY` en `docker/.env`;
+el contenedor `web` arrancaría con `config.js` sin clave y el login fallaría.

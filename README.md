@@ -42,17 +42,18 @@ OpenAI). Se configura en la app, en **Ajustes**, no en el servidor.
 ## Arquitectura
 
 ```
-Navegador (React + Vite, estático)
-   │
-   ├── supabase-js ──► Auth (GoTrue) + REST (PostgREST) ──► Postgres con RLS
-   │
+                ┌──────────── contenedor `web` (nginx) ────────────┐
+Navegador ────► │  /            frontend estático (React + Vite)   │
+                │  /auth/v1/*   ──► gotrue  (autenticación)        │ ──► Postgres con RLS
+                │  /rest/v1/*   ──► rest    (PostgREST)            │
+                └──────────────────────────────────────────────────┘
    └── fetch directo ─► proveedores de IA, MyMemory y Unsplash
 ```
 
-No hay servidor propio. El frontend es un conjunto de archivos estáticos y el backend es Supabase,
-ya sea **Supabase cloud** o un **stack Docker autoalojado** (Postgres + GoTrue + PostgREST + nginx)
-incluido en [`docker/`](docker/). Las llamadas a los modelos de IA salen **directamente desde el
-navegador** del usuario.
+No hay servidor propio de aplicación. El frontend es un conjunto de archivos estáticos y el backend es
+Supabase: **Supabase cloud**, o el **stack Docker** incluido en [`docker/`](docker/), que levanta todo
+(frontend, Postgres, GoTrue y PostgREST) con un solo comando y expone app y API bajo el mismo origen.
+Las llamadas a los modelos de IA salen **directamente desde el navegador** del usuario.
 
 - **Frontend:** React 18, Vite, TypeScript, Tailwind 3 y daisyUI 4, React Router.
 - **Backend:** Supabase (Auth + Postgres + RLS).
@@ -84,10 +85,11 @@ Elige una de las dos formas de tener el backend.
    # pega VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY
    ```
 
-### Opción B: backend en Docker (sin latencia de arranque)
+### Opción B: todo en Docker (recomendada)
 
-Levanta Postgres, GoTrue, PostgREST, nginx y Mailhog con el mismo esquema y las mismas políticas RLS
-que Supabase cloud.
+**Un solo comando** levanta el frontend y el backend: la app, Postgres, GoTrue (auth) y PostgREST,
+con el mismo esquema y las mismas políticas RLS que Supabase cloud. No necesitas Node ni `npm run dev`
+para usarla.
 
 1. Crea los secretos:
    ```bash
@@ -105,41 +107,46 @@ que Supabase cloud.
      const sign=role=>{const h=b({alg:"HS256",typ:"JWT"})+"."+b({role,iss:"supabase",iat:now,exp:now+315360000});return h+"."+c.createHmac("sha256",process.env.JWT_SECRET).update(h).digest("base64url")};
      console.log("ANON_KEY="+sign("anon"));console.log("SERVICE_ROLE_KEY="+sign("service_role"));'
      ```
-2. Levanta el stack:
+2. Levanta todo (desde `docker/`, o con `npm run docker:up` desde la raíz):
    ```bash
-   docker compose up -d
+   docker compose up -d --build
    ```
-   El servicio `db-migrate` crea el esquema, aplica `supabase/schema.sql` y los permisos, y termina.
-   Puedes seguirlo con `docker compose logs -f db-migrate`.
-3. Vuelve a la raíz y configura el frontend:
-   ```bash
-   cd ..
-   cp .env.example .env
-   ```
-   ```
-   VITE_SUPABASE_URL=http://localhost:8000
-   VITE_SUPABASE_ANON_KEY=<el ANON_KEY de docker/.env>
-   ```
+   La primera vez compila la imagen del frontend y descarga las del backend. El servicio `db-migrate`
+   crea el esquema, aplica `supabase/schema.sql` y los permisos, y termina.
+3. Abre **http://localhost:8000**.
 
 | Servicio | Dirección (solo `127.0.0.1`) |
 |---|---|
-| API unificada (nginx → `/auth/v1` y `/rest/v1`) | http://localhost:8000 |
+| App + API (`/auth/v1`, `/rest/v1`) | http://localhost:8000 |
 | Postgres (psql, DBeaver) | `localhost:54322` |
-| Mailhog (correos de recuperación de contraseña) | http://localhost:8026 |
+| Mailpit, correos de recuperación de contraseña (perfil `dev`) | http://localhost:8026 |
 
 ```bash
-docker compose down       # baja el stack y conserva los datos
-docker compose down -v    # baja el stack y BORRA los datos
+npm run docker:logs               # sigue los logs (equivale a docker compose logs -f)
+docker compose down               # baja el stack y conserva los datos
+docker compose down -v            # baja el stack y BORRA los datos
 ```
+
+Cuando cambies el código del frontend, vuelve a ejecutar `docker compose up -d --build`: solo se
+reconstruye lo que cambió (las dependencias salen de la caché de Docker).
 
 > Si tu contexto de Docker apunta a Docker Desktop y este no está corriendo, usa
 > `docker --context default compose ...`.
 
-### Iniciar el frontend
+### Ejecutar el frontend con `npm run dev`
+
+Es el modo normal con **Supabase cloud (Opción A)** y un extra opcional con Docker (Opción B) cuando
+estás modificando la interfaz y quieres recarga instantánea. Con la Opción B, el stack debe estar
+corriendo y el frontend apunta a él:
 
 ```bash
-npm run dev      # http://localhost:5173
+npm install
+cp .env.example .env     # VITE_SUPABASE_URL=http://localhost:8000 y VITE_SUPABASE_ANON_KEY=<ANON_KEY>
+npm run dev              # http://localhost:5173
 ```
+
+`docker/.env.example` ya permite las redirecciones de `localhost:5173` (`EXTRA_REDIRECT_URLS`) y el
+nginx del contenedor acepta peticiones CORS desde `localhost`.
 
 ### Inicio de sesión con Google (opcional)
 
@@ -155,7 +162,7 @@ correo y contraseña.
    GOOGLE_CLIENT_ID=...
    GOOGLE_SECRET=...
    ```
-5. Aplica el cambio con `docker compose up -d gotrue`.
+5. Aplica el cambio con `docker compose up -d gotrue` (desde `docker/`).
 
 Con Supabase cloud se activa en **Authentication → Providers → Google**.
 
@@ -167,20 +174,21 @@ imágenes (https://unsplash.com/developers).
 
 ## Despliegue en un VPS
 
-Esta guía despliega todo en **un solo dominio** con HTTPS automático:
+Todo el stack (frontend, API, base de datos y HTTPS) se levanta con **un solo `docker compose up`**:
 
 ```
-https://tudominio.com/              → archivos estáticos (frontend)
-https://tudominio.com/auth/v1/*     → GoTrue   ┐ por nginx (contenedor),
-https://tudominio.com/rest/v1/*     → PostgREST┘ solo accesible desde el propio servidor
+Internet ──► Caddy :80/:443 (HTTPS automático) ──► web (nginx) ─┬─ /            frontend estático
+                                                                ├─ /auth/v1/*  → gotrue ┐ red interna
+                                                                └─ /rest/v1/*  → rest   ┘ de Docker
 ```
 
-[Caddy](https://caddyserver.com/) corre en el servidor, obtiene el certificado de Let's Encrypt y
-reparte el tráfico. Al ser un único dominio no hay problemas de CORS. Los servicios de Docker solo
-escuchan en `127.0.0.1`: desde Internet únicamente se ven los puertos 80 y 443.
+Caddy obtiene el certificado de Let's Encrypt y es lo único que escucha en Internet (puertos 80 y
+443). El resto de los servicios queda en la red interna de Docker o en `127.0.0.1`. App y API comparten
+dominio, así que no hay problemas de CORS.
 
 **Requisitos:** un VPS con Ubuntu 22.04 o 24.04 (el stack completo usa unos 90 MB de RAM, así que 1 GB
-alcanza), un dominio con un registro `A` apuntando a la IP del servidor, y acceso por SSH.
+alcanza), un dominio con un registro `A` apuntando a la IP del servidor y acceso por SSH. **No necesitas
+instalar Node en el servidor**: el frontend se compila dentro de Docker.
 
 ### 1. Preparar el servidor
 
@@ -189,27 +197,27 @@ alcanza), un dominio con un registro `A` apuntando a la IP del servidor, y acces
 sudo ufw allow OpenSSH && sudo ufw allow 80 && sudo ufw allow 443 && sudo ufw enable
 
 # Docker con el plugin Compose: https://docs.docker.com/engine/install/ubuntu/
-# Caddy:                        https://caddyserver.com/docs/install#debian-ubuntu-raspbian
 ```
 
-> Docker publica sus puertos saltándose `ufw`. Por eso `docker-compose.yml` enlaza todo a
-> `127.0.0.1`: no cambies esos puertos a `0.0.0.0` o `"54322:5432"`, porque expondrías Postgres a Internet.
+> Docker publica sus puertos saltándose `ufw`. Por eso `docker-compose.yml` enlaza Postgres, Mailpit y
+> la app a `127.0.0.1`: no los cambies a `0.0.0.0`, porque expondrías Postgres a Internet.
 
-### 2. Clonar y configurar el backend
+### 2. Clonar y configurar
 
 ```bash
-sudo mkdir -p /opt/english-learn && sudo chown $USER /opt/english-learn
-git clone https://github.com/<tu-usuario>/english-learn.git /opt/english-learn
+git clone git@github.com:<tu-usuario>/english-learn.git /opt/english-learn
 cd /opt/english-learn/docker
 cp .env.example .env
 chmod 600 .env
 ```
 
 Edita `docker/.env`. Genera `JWT_SECRET`, `POSTGRES_PASSWORD`, `ANON_KEY` y `SERVICE_ROLE_KEY` como en
-la [Opción B](#opción-b-backend-en-docker-sin-latencia-de-arranque) **con valores nuevos, nunca los de
-desarrollo**, y agrega las variables de producción:
+la [Opción B](#opción-b-todo-en-docker-recomendada) **con valores nuevos, nunca los de desarrollo**.
+Después ajusta el bloque de producción:
 
 ```
+COMPOSE_PROFILES=https          # activa Caddy (y no Mailpit)
+DOMAIN=tudominio.com
 SITE_URL=https://tudominio.com
 API_EXTERNAL_URL=https://tudominio.com
 
@@ -225,80 +233,14 @@ SMTP_ADMIN_EMAIL=no-reply@tudominio.com
 MAILER_AUTOCONFIRM=false
 ```
 
-> **Correo:** sin SMTP, el correo de recuperación de contraseña se queda en Mailhog y nadie lo recibe.
-> Si todavía no tienes un SMTP (Resend, Brevo, Amazon SES, etc.), deja `MAILER_AUTOCONFIRM=true` y las
-> variables `SMTP_*` sin definir: las cuentas de correo no se verificarán y la recuperación de contraseña
-> no funcionará, pero el inicio de sesión con Google no se ve afectado.
+Borra la línea `EXTRA_REDIRECT_URLS` (es solo para desarrollo con `npm run dev`).
 
-### 3. Levantar el backend
+> **Correo:** sin SMTP, el correo de recuperación de contraseña no llega a nadie. Si todavía no tienes
+> uno (Resend, Brevo, Amazon SES, etc.), deja `MAILER_AUTOCONFIRM=true` y las variables `SMTP_*` sin
+> definir: las cuentas de correo no se verificarán y la recuperación de contraseña no funcionará, pero
+> el inicio de sesión con Google no se ve afectado.
 
-```bash
-docker compose up -d
-docker compose logs db-migrate     # debe terminar sin errores
-curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/auth/v1/health    # 200
-```
-
-### 4. Compilar el frontend
-
-Las variables `VITE_*` se **incrustan en el bundle durante el build**, así que se definen antes de
-compilar. La `anon key` es pública por diseño: protege RLS, no es un secreto. La
-`SERVICE_ROLE_KEY` nunca debe ir en una variable `VITE_*`.
-
-```bash
-cd /opt/english-learn
-cat > .env <<'EOF'
-VITE_SUPABASE_URL=https://tudominio.com
-VITE_SUPABASE_ANON_KEY=<el ANON_KEY de docker/.env>
-EOF
-
-# Compila con un contenedor de Node: no hace falta instalar Node en el servidor
-docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
-  -v "$PWD":/app -w /app node:20-alpine sh -c "npm ci && npm run build"
-
-sudo mkdir -p /var/www/english-learn
-sudo rsync -a --delete dist/ /var/www/english-learn/
-```
-
-### 5. Configurar Caddy
-
-Crea `/etc/caddy/Caddyfile`:
-
-```caddyfile
-tudominio.com {
-	encode zstd gzip
-
-	header {
-		X-Content-Type-Options nosniff
-		Referrer-Policy strict-origin-when-cross-origin
-		X-Frame-Options DENY
-	}
-
-	handle /auth/v1/* {
-		reverse_proxy 127.0.0.1:8000
-	}
-	handle /rest/v1/* {
-		reverse_proxy 127.0.0.1:8000
-	}
-
-	handle {
-		root * /var/www/english-learn
-		@assets path /assets/*
-		header @assets Cache-Control "public, max-age=31536000, immutable"
-		try_files {path} /index.html
-		file_server
-	}
-}
-```
-
-El `try_files ... /index.html` hace que las rutas de React Router (`/history`, `/words`…) funcionen
-al recargar la página. Aplica la configuración:
-
-```bash
-sudo caddy validate --config /etc/caddy/Caddyfile
-sudo systemctl reload caddy
-```
-
-### 6. Configurar Google OAuth para producción
+### 3. Configurar Google OAuth para producción
 
 En Google Cloud Console, dentro del mismo cliente OAuth:
 
@@ -307,9 +249,19 @@ En Google Cloud Console, dentro del mismo cliente OAuth:
 2. En **Pantalla de consentimiento de OAuth**, pasa el estado de publicación a **En producción**. En
    "Testing" solo pueden entrar los usuarios de prueba que agregaste.
 
-Si cambiaste `GOOGLE_CLIENT_ID` o `GOOGLE_SECRET`, reinicia GoTrue: `docker compose up -d gotrue`.
+### 4. Levantar
 
-### 7. Verificar
+```bash
+docker compose up -d --build
+docker compose ps                  # web debe quedar "healthy"
+docker compose logs db-migrate     # debe terminar sin errores
+```
+
+La primera vez, Caddy tarda unos segundos en obtener el certificado. El frontend no necesita ninguna
+variable de compilación: la URL y la `anon key` se inyectan al arrancar el contenedor `web`, de modo que
+la misma imagen sirve para cualquier dominio.
+
+### 5. Verificar
 
 ```bash
 curl -s -o /dev/null -w "app  %{http_code}\n" https://tudominio.com/
@@ -321,22 +273,23 @@ curl -s -o /dev/null -w "db   %{http_code}\n" --max-time 3 http://<IP-DEL-VPS>:5
 
 Después abre el sitio, entra con Google y haz una traducción.
 
+### Usar tu propio proxy en vez de Caddy
+
+Si ya tienes nginx, Traefik u otro proxy en el servidor, no actives el perfil `https`: apúntalo a
+`http://127.0.0.1:8000` (puerto configurable con `WEB_PORT`). Con `WEB_BIND=0.0.0.0` el contenedor `web`
+queda expuesto directamente por HTTP, algo que solo conviene detrás de un proxy que ponga el TLS.
+
 ### Actualizar a una versión nueva
 
 ```bash
 cd /opt/english-learn
 git pull
+cd docker
+docker compose up -d --build        # reconstruye el frontend y recrea lo que cambió
 
 # Si cambió supabase/schema.sql, aplícalo y recarga el caché de esquema de PostgREST
-cd docker
 docker compose run --rm db-migrate
 docker compose exec db psql -U postgres -c "NOTIFY pgrst, 'reload schema';"
-cd ..
-
-# Recompila y publica el frontend
-docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
-  -v "$PWD":/app -w /app node:20-alpine sh -c "npm ci && npm run build"
-sudo rsync -a --delete dist/ /var/www/english-learn/
 ```
 
 > PostgREST guarda el esquema en caché al arrancar. Sin el `NOTIFY pgrst`, las tablas o relaciones
@@ -363,35 +316,62 @@ restaurar en una base vacía: `gunzip -c backup.sql.gz | docker compose exec -T 
 |---|---|
 | El botón de Google lleva a un error `redirect_uri_mismatch` | El URI `https://tudominio.com/auth/v1/callback` no está en el cliente OAuth, o `API_EXTERNAL_URL` no coincide con el dominio |
 | Google responde "acceso bloqueado" o "app no verificada" | La pantalla de consentimiento sigue en "Testing" y tu correo no es usuario de prueba |
-| `Failed to fetch` al iniciar sesión | `VITE_SUPABASE_URL` se compiló con `localhost` o con otro dominio: corrige `.env` y recompila |
+| Caddy no obtiene el certificado | El DNS aún no apunta al servidor, o los puertos 80/443 están cerrados o en uso. Revisa `docker compose logs caddy` |
+| La app carga pero el login falla con `Failed to fetch` | `web` no tiene `ANON_KEY`: revisa `docker/.env` y que `docker compose logs web` muestre `config.js generado` |
 | Tras iniciar sesión vuelve a `/login` o a una URL rara | `SITE_URL` no coincide con el dominio real (revisa también `GOTRUE_URI_ALLOW_LIST`) |
-| Recargar `/history` da 404 | Falta `try_files {path} /index.html` en el Caddyfile |
 | `PGRST200` / "Could not find a relationship" | Cambió el esquema: ejecuta el `NOTIFY pgrst, 'reload schema'` |
 | `rest` reinicia unas veces al arrancar por primera vez | Normal: espera a que `db-migrate` cree el rol `authenticator` y se recupera solo |
 | `docker compose` falla con `docker.sock` de Docker Desktop | Usa `docker --context default compose ...` |
 
+### Cómo está optimizado
+
+| Medida | Efecto |
+|---|---|
+| Build en dos etapas: Node compila, y la imagen final solo lleva los estáticos | La imagen `web` pesa **~20 MB**; Node y `node_modules` no llegan a producción |
+| Base `nginx-unprivileged:alpine-slim`, sin root y sin capacidades de Linux | Menor superficie de ataque |
+| `.dockerignore` (sin `.env`, `node_modules`, `.git`) | Contexto de build mínimo y ningún secreto en las capas |
+| Capa de `npm ci` separada, con caché de BuildKit | Reconstruir tras un cambio de código toma segundos |
+| Estáticos pre-comprimidos con gzip (`gzip_static`) | El bundle pasa de 457 KB a 131 KB sin gastar CPU por petición |
+| `/assets` con caché de un año (`immutable`); `index.html` y `config.js` sin caché | Visitas repetidas casi sin descargas, y los despliegues nuevos se ven al instante |
+| Configuración inyectada al arrancar (`config.js`), no al compilar | Una sola imagen para cualquier dominio, sin rebuild al cambiar de entorno |
+| Mailpit en lugar de Mailhog, solo en el perfil `dev` | De 392 MB a 30 MB, y no se instala en producción |
+| `db-migrate` reutiliza la imagen de Postgres | Una imagen menos que descargar |
+
+| Imagen | Tamaño |
+|---|---|
+| `english-learn-web` (frontend + proxy) | 19.7 MB |
+| `postgres:15-alpine` (compartida con `db-migrate`) | 305 MB |
+| `supabase/gotrue` | 46.5 MB |
+| `postgrest/postgrest` | 17.3 MB |
+| `caddy:2-alpine` (solo perfil `https`) | 65.3 MB |
+| `axllent/mailpit` (solo perfil `dev`) | 29.6 MB |
+
+En ejecución, el stack completo usa unos 90 MB de RAM.
+
 ## Variables de entorno
 
-**Frontend** (`.env` en la raíz, se leen en tiempo de build):
-
-| Variable | Descripción |
-|---|---|
-| `VITE_SUPABASE_URL` | URL de la API de Supabase. Local: `http://localhost:8000`. VPS: `https://tudominio.com` |
-| `VITE_SUPABASE_ANON_KEY` | `anon key` (pública). No incluyas nunca la `service_role` |
-
-**Backend Docker** (`docker/.env`, ignorado por git):
+**Docker** (`docker/.env`, ignorado por git). Es el único archivo que necesitas con el stack en Docker:
 
 | Variable | Obligatoria | Descripción |
 |---|---|---|
 | `JWT_SECRET` | Sí | Secreto con el que se firman los tokens. `openssl rand -hex 32` |
 | `POSTGRES_PASSWORD` | Sí | Contraseña de Postgres. `openssl rand -hex 16` |
 | `POSTGRES_DB` | No | Nombre de la base (por defecto `postgres`) |
-| `ANON_KEY`, `SERVICE_ROLE_KEY` | Sí | JWT HS256 firmados con `JWT_SECRET` (roles `anon` y `service_role`) |
+| `ANON_KEY`, `SERVICE_ROLE_KEY` | Sí | JWT HS256 firmados con `JWT_SECRET` (roles `anon` y `service_role`). La app solo usa `ANON_KEY` |
+| `COMPOSE_PROFILES` | No | `dev` agrega Mailpit; `https` agrega Caddy (producción). Se combinan: `dev,https` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_SECRET` | Para Google | Credenciales del cliente OAuth |
-| `SITE_URL` | En producción | URL pública de la app (por defecto `http://localhost:5173`) |
-| `API_EXTERNAL_URL` | En producción | URL pública de la API (por defecto `http://localhost:8000`) |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_ADMIN_EMAIL` | En producción | SMTP para correos (por defecto Mailhog) |
+| `DOMAIN` | Con `https` | Dominio público para el certificado de Caddy |
+| `SITE_URL` | En producción | URL pública de la app (por defecto `http://localhost:8000`) |
+| `API_EXTERNAL_URL` | En producción | URL pública de la API; mismo valor que `SITE_URL` con este stack |
+| `EXTRA_REDIRECT_URLS` | Solo desarrollo | Redirecciones extra permitidas, p. ej. `http://localhost:5173/*` para `npm run dev` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_ADMIN_EMAIL` | En producción | SMTP para correos (por defecto Mailpit) |
 | `MAILER_AUTOCONFIRM` | No | `true` no verifica correos (por defecto). En producción con SMTP, `false` |
+| `WEB_PORT`, `WEB_BIND` | No | Puerto (8000) e interfaz (`127.0.0.1`) donde escucha `web` |
+| `HTTP_PORT`, `HTTPS_PORT` | No | Puertos de Caddy (80 y 443) |
+| `SUPABASE_URL` | No | Solo si la API vive en otro origen que la app. Vacío = mismo origen |
+
+**Solo para `npm run dev`** (`.env` en la raíz, se lee en tiempo de build de Vite): `VITE_SUPABASE_URL` y
+`VITE_SUPABASE_ANON_KEY`. Con el stack en Docker no hacen falta.
 
 Las API keys de IA y de Unsplash **no** van en variables de entorno: cada usuario las configura en la app.
 
@@ -403,12 +383,18 @@ src/
                  classify.ts (CEFR), activities.ts
   auth/          AuthProvider (sesión, Google, correo)
   components/    TranslationCard, ChatPanel, ActivityRunner, LevelChart, Gate, Dropdown…
-  lib/           acceso a datos: supabase, searches, activities, settings, images, localHistory
+  lib/           acceso a datos: supabase (lee la config de runtime), searches, activities, settings…
   routes/        Translator, History, WordsHub, Activities, Settings, Login, ResetPassword
   theme/         tema claro/oscuro (daisyUI)
   translation/   estado global de la traducción actual
+public/config.js configuración de runtime (el contenedor `web` la sobrescribe al arrancar)
 supabase/        schema.sql: tablas, RLS y triggers (idempotente)
-docker/          backend autoalojado: compose, nginx, SQL de inicialización
+Dockerfile       imagen del frontend (build en dos etapas)
+docker/
+  docker-compose.yml   stack completo: web, db, gotrue, rest, db-migrate (+ mailpit, caddy)
+  web/                 nginx.conf, snippets y script que genera config.js
+  Caddyfile            HTTPS automático (perfil https)
+  init-db/, sql/       inicialización de Postgres
 ```
 
 Más detalle de diseño, decisiones y problemas encontrados en [`CLAUDE.md`](CLAUDE.md) y

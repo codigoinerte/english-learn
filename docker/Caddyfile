@@ -1,0 +1,6 @@
+# HTTPS automático (Let's Encrypt) delante del contenedor `web`. Solo corre con el perfil `https`.
+# DOMAIN viene de docker/.env. El DNS del dominio debe apuntar a este servidor y los puertos
+# 80 y 443 deben estar abiertos (Let's Encrypt valida por ahí).
+{$DOMAIN:localhost} {
+	reverse_proxy web:8080
+}

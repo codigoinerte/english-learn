@@ -1,4 +1,44 @@
+# Stack completo de English Learn: frontend + backend, todo desde un solo `docker compose up`.
+#
+#   web      nginx (sin root): sirve el frontend y hace de proxy de la API  -> http://localhost:8000
+#   db       Postgres
+#   gotrue   autenticación (email + Google)
+#   rest     PostgREST (REST sobre Postgres, con RLS)
+#
+# Perfiles opcionales (COMPOSE_PROFILES en docker/.env):
+#   dev      Mailpit, para ver los correos de recuperación de contraseña -> http://localhost:8026
+#   https    Caddy con HTTPS automático (producción, necesita DOMAIN)
+#
+# Desde la raíz del proyecto:  npm run docker:up   (o: docker compose -f docker/docker-compose.yml up -d --build)
+
 services:
+  # --- Frontend + gateway ------------------------------------------------------------------
+  web:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: english-learn-web
+    restart: unless-stopped
+    depends_on:
+      - gotrue
+      - rest
+    environment:
+      # Vacío = la app usa su propio origen como URL de la API (proxy de nginx).
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_ANON_KEY: ${ANON_KEY}
+    ports:
+      # Solo loopback por defecto. Con el perfil `https`, Caddy es quien da la cara a Internet.
+      # WEB_BIND=0.0.0.0 lo expone directo (HTTP sin cifrar: úsalo solo detrás de tu propio proxy).
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8000}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # --- Backend -----------------------------------------------------------------------------
   db:
     image: postgres:15-alpine
     restart: unless-stopped
@@ -27,8 +67,10 @@ services:
       GOTRUE_API_PORT: 9999
       # URLs: por defecto las de desarrollo. En producción defínelas en docker/.env (ver README).
       API_EXTERNAL_URL: ${API_EXTERNAL_URL:-http://localhost:8000}
-      GOTRUE_SITE_URL: ${SITE_URL:-http://localhost:5173}
-      GOTRUE_URI_ALLOW_LIST: "${SITE_URL:-http://localhost:5173}/*"
+      GOTRUE_SITE_URL: ${SITE_URL:-http://localhost:8000}
+      # URLs a las que GoTrue puede redirigir tras el login. En desarrollo se agrega el servidor
+      # de Vite (http://localhost:5173/*) con EXTRA_REDIRECT_URLS; en producción no hace falta.
+      GOTRUE_URI_ALLOW_LIST: "${SITE_URL:-http://localhost:8000}/*,${EXTRA_REDIRECT_URLS:-${SITE_URL:-http://localhost:8000}/*}"
       GOTRUE_DB_DRIVER: postgres
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-postgres}?search_path=auth
       GOTRUE_JWT_SECRET: ${JWT_SECRET}
@@ -38,7 +80,7 @@ services:
       GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
       # true = las cuentas de correo no se verifican (cómodo en dev). En producción con SMTP real, false.
       GOTRUE_MAILER_AUTOCONFIRM: ${MAILER_AUTOCONFIRM:-true}
-      GOTRUE_SMTP_HOST: ${SMTP_HOST:-mailhog}
+      GOTRUE_SMTP_HOST: ${SMTP_HOST:-mailpit}
       GOTRUE_SMTP_PORT: ${SMTP_PORT:-1025}
       GOTRUE_SMTP_USER: ${SMTP_USER:-}
       GOTRUE_SMTP_PASS: ${SMTP_PASS:-}
@@ -66,6 +108,8 @@ services:
       PGRST_JWT_ROLE_CLAIM_KEY: .role
       PGRST_DB_USE_LEGACY_GUCS: "false"
 
+  # Corre una sola vez (restart: no): aplica los helpers de auth, supabase/schema.sql y los grants.
+  # Reutiliza la imagen de `db`, así no descarga una segunda.
   db-migrate:
     image: postgres:15-alpine
     depends_on:
@@ -88,22 +132,33 @@ services:
              psql -h db -U postgres -d ${POSTGRES_DB:-postgres} -v ON_ERROR_STOP=1 -f /grants.sql"
     restart: "no"
 
-  mailhog:
-    image: mailhog/mailhog:v1.0.1
+  # --- Perfil dev: correo de pruebas -------------------------------------------------------
+  mailpit:
+    image: axllent/mailpit:v1.21
+    profiles: [dev]
     restart: unless-stopped
     ports:
       - "127.0.0.1:8026:8025"
 
-  nginx:
-    image: nginx:alpine
+  # --- Perfil https: TLS automático (Let's Encrypt) ----------------------------------------
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
     restart: unless-stopped
     depends_on:
-      - gotrue
-      - rest
+      - web
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
     ports:
-      - "127.0.0.1:8000:8000"
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
     volumes:
-      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
 
 volumes:
   db-data:
+  caddy-data:
+  caddy-config:

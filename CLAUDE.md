@@ -16,6 +16,8 @@ de práctica e imágenes.
 npm run dev        # servidor de desarrollo (Vite, puerto 5173)
 npm run build      # tsc -b && vite build (build de producción en dist/)
 npm run lint       # tsc --noEmit (chequeo de tipos rápido)
+npm run docker:up  # stack completo en Docker (frontend + Postgres + GoTrue + PostgREST) en http://localhost:8000
+npm run docker:down / docker:logs
 npx tsc -b         # chequeo de tipos con project references (el que usa build)
 ```
 
@@ -26,16 +28,17 @@ comportamiento (ver "Verificación").
 
 La app NO funciona sin configuración externa; ambos pasos son acción del usuario, no de código:
 
-1. **Supabase**: crear proyecto, ejecutar `supabase/schema.sql` en el SQL Editor (idempotente; crea
-   `user_settings`, `searches`, `activities` con RLS), y poner `VITE_SUPABASE_URL` /
-   `VITE_SUPABASE_ANON_KEY` en `.env` (ver `.env.example`). Para desarrollo, desactivar "Confirm email"
-   en Authentication (el email integrado de Supabase tiene un rate limit muy bajo).
+1. **Backend**, a elegir. **Docker (recomendado)**: `cp docker/.env.example docker/.env`, generar secretos
+   (README) y `npm run docker:up` → todo en http://localhost:8000. **Supabase cloud**: crear proyecto,
+   ejecutar `supabase/schema.sql` en el SQL Editor (idempotente) y poner `VITE_SUPABASE_URL` /
+   `VITE_SUPABASE_ANON_KEY` en `.env` para `npm run dev`; desactivar "Confirm email" en desarrollo (el
+   email integrado de Supabase tiene un rate limit muy bajo).
 2. **API key de IA** (opcional): se conecta en la vista Ajustes, no en `.env`. Sin key la app funciona en
    "modo básico" (traductor gratuito MyMemory) y el resto de funciones IA quedan bloqueadas.
 
 ## Arquitectura
 
-**100% cliente + Supabase gestionado. No hay servidor propio.** Supabase da auth + Postgres + RLS; los
+**100% cliente + Supabase (cloud o el stack de `docker/`). No hay servidor propio de aplicación.** Supabase da auth + Postgres + RLS; los
 LLM y APIs externas se llaman **directamente desde el navegador**.
 
 ### Motor de IA — el núcleo (`src/ai/`)
@@ -59,7 +62,10 @@ LLM y APIs externas se llaman **directamente desde el navegador**.
 Toda llamada IA recibe la config del usuario (`UserSettings`) y pasa `provider/apiKey/model/baseUrl`.
 
 ### Datos (`src/lib/`)
-- `supabase.ts`: cliente único; `supabaseConfigured` avisa si falta `.env` sin romper la app.
+- `supabase.ts`: cliente único; `supabaseConfigured` avisa si falta configuración sin romper la app. La
+  config se lee en **runtime** de `window.__ENV__` (`/config.js`, que el contenedor `web` genera al
+  arrancar a partir de `ANON_KEY`; sin `SUPABASE_URL` usa `window.location.origin`) y, si no existe, de
+  `VITE_SUPABASE_*` (modo `npm run dev`). Así una sola imagen Docker sirve para cualquier dominio.
 - `settings.ts`, `searches.ts`, `activities.ts`, `images.ts`: cada uno encapsula el acceso a una tabla o
   API. La **API key del usuario se guarda en `user_settings`** (protegida por RLS) para ser cross-device.
 - `searches.saveSearch` hace upsert por `(user_id, input)` e incrementa `hit_count` (usado para rankear

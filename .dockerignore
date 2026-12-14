@@ -1,0 +1,27 @@
+# Fuera del contexto de build: más rápido, y nunca se cuelan secretos ni basura en una capa.
+.git
+.gitignore
+node_modules
+dist
+dist-ssr
+*.tsbuildinfo
+vite.config.js
+vite.config.d.ts
+
+# Secretos y configuración local (los .env.example sí son inocuos pero no hacen falta)
+.env
+.env.*
+docker/.env
+docker/.env.*
+
+# Lo que no se usa para compilar (docker/web SÍ hace falta: lo copia el Dockerfile)
+docker/docker-compose.yml
+docker/Caddyfile
+docker/init-db
+docker/sql
+supabase
+*.md
+.vscode
+.claude
+Dockerfile
+.dockerignore
