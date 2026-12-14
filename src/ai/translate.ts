@@ -30,7 +30,13 @@ async function basicTranslate(input: string, source: Lang, target: Lang): Promis
   if (!res.ok) throw new Error(`Traductor básico no disponible (${res.status})`)
   const data = await res.json()
   const translated: string = data?.responseData?.translatedText ?? ''
-  if (!translated) throw new Error('El traductor básico no devolvió resultado.')
+  // MyMemory devuelve HTTP 200 aunque se haya excedido la cuota diaria; el "aviso" viene disfrazado
+  // de traducción en vez de como error real, así que hay que detectarlo a mano.
+  if (!translated || /MYMEMORY WARNING/i.test(translated) || data?.responseStatus !== 200) {
+    throw new Error(
+      'El traductor gratuito alcanzó su límite diario. Probá de nuevo más tarde o configura una API key en Ajustes.',
+    )
+  }
   return {
     input,
     detectedLang: source,

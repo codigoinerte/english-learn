@@ -1,4 +1,5 @@
 import { chat } from './provider'
+import { updateDifficulty } from '../lib/searches'
 import type { Difficulty, UserSettings } from '../types'
 
 const VALID: Difficulty[] = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
@@ -44,4 +45,26 @@ export async function classifyDifficulty(
     if (it.text && VALID.includes(level)) map[it.text] = level
   }
   return map
+}
+
+/**
+ * Clasifica y persiste la dificultad de un backlog de búsquedas sin nivel, en lotes (para no pasarse
+ * de tokens por llamada). Usado tanto por el botón manual de clasificar en Palabras como por el
+ * backfill automático al configurar la API key por primera vez (ver Ajustes).
+ */
+export async function classifyBacklog(
+  pending: { id: string; input: string }[],
+  settings: UserSettings,
+  batchSize = 40,
+): Promise<void> {
+  for (let i = 0; i < pending.length; i += batchSize) {
+    const batch = pending.slice(i, i + batchSize)
+    const map = await classifyDifficulty(
+      batch.map((s) => s.input),
+      settings,
+    )
+    await Promise.all(
+      batch.filter((s) => map[s.input]).map((s) => updateDifficulty(s.id, map[s.input])),
+    )
+  }
 }
