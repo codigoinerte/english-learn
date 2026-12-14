@@ -26,33 +26,35 @@ function FeaturedCard({
   title,
   record,
   onOpen,
+  accent,
 }: {
   title: string
   record: SearchRecord | null
   onOpen: (r: SearchRecord) => void
+  accent?: boolean
 }) {
   return (
-    <div className="card border border-base-300 bg-base-100">
+    <div className={`card rounded-3xl ${accent ? 'bg-primary text-primary-content' : 'bg-neutral text-neutral-content'}`}>
       <div className="card-body gap-1 p-5">
-        <p className="text-xs font-semibold uppercase tracking-wide opacity-50">{title}</p>
+        <p className="text-xs font-semibold uppercase tracking-wide opacity-70">{title}</p>
         {record ? (
           <>
             <div className="flex items-center gap-2">
-              <h3 className="text-lg font-semibold">{record.input}</h3>
+              <h3 className="font-serif text-lg font-semibold">{record.input}</h3>
               {record.difficulty && (
-                <span className="badge badge-neutral badge-sm">{record.difficulty}</span>
+                <span className="badge badge-ghost badge-sm">{record.difficulty}</span>
               )}
               {record.hit_count > 1 && (
                 <span className="badge badge-ghost badge-sm">×{record.hit_count}</span>
               )}
             </div>
-            <p className="text-sm text-primary">{record.result.primaryTranslation}</p>
-            <button onClick={() => onOpen(record)} className="link link-primary mt-1 self-start text-sm">
+            <p className="text-sm italic opacity-90">{record.result.primaryTranslation}</p>
+            <button onClick={() => onOpen(record)} className="link mt-1 self-start text-sm">
               Ver detalle
             </button>
           </>
         ) : (
-          <p className="text-sm opacity-60">Aún no hay suficientes búsquedas en este período.</p>
+          <p className="text-sm opacity-70">Aún no hay suficientes búsquedas en este período.</p>
         )}
       </div>
     </div>
@@ -127,7 +129,7 @@ export default function WordsHub() {
   if (selected)
     return (
       <div>
-        <button onClick={() => setSelected(null)} className="btn btn-ghost btn-sm mb-3 text-primary">
+        <button onClick={() => setSelected(null)} className="btn btn-ghost btn-sm mb-3 text-secondary">
           ← Volver a Palabras
         </button>
         <TranslationCard
@@ -161,7 +163,7 @@ export default function WordsHub() {
 
       {/* Destacados */}
       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <FeaturedCard title="Palabra de la semana" record={week} onOpen={setSelected} />
+        <FeaturedCard title="Palabra de la semana" record={week} onOpen={setSelected} accent />
         <FeaturedCard title="Palabra del mes" record={month} onOpen={setSelected} />
       </div>
 

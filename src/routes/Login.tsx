@@ -2,11 +2,23 @@ import { useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { supabaseConfigured } from '../lib/supabase'
+import EyeIcon from '../components/EyeIcon'
 
 type Mode = 'signin' | 'signup' | 'reset'
 
+function GoogleIcon() {
+  return (
+    <svg viewBox="0 0 48 48" className="h-5 w-5" aria-hidden="true">
+      <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 7l7.2 5.6c4.3-3.9 7.1-9.7 7.1-17.1z" />
+      <path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-2.9-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z" />
+      <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.2-5.6c-2 1.4-4.6 2.3-8.7 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z" />
+    </svg>
+  )
+}
+
 export default function Login() {
-  const { signIn, signUp, resetPassword } = useAuth()
+  const { signIn, signUp, signInWithGoogle, resetPassword } = useAuth()
   const navigate = useNavigate()
   const location = useLocation() as { state?: { from?: { pathname?: string } } }
   const redirectTo = location.state?.from?.pathname ?? '/'
@@ -16,6 +28,7 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [showEmail, setShowEmail] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [info, setInfo] = useState<string | null>(null)
 
@@ -49,8 +62,22 @@ export default function Login() {
     }
   }
 
-  const subtitle =
-    mode === 'signin'
+  async function onGoogle() {
+    setError(null)
+    setInfo(null)
+    setBusy(true)
+    try {
+      await signInWithGoogle(redirectTo)
+      // Si todo va bien el navegador ya está yendo a Google; no hay nada más que hacer aquí.
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo iniciar sesión con Google')
+      setBusy(false)
+    }
+  }
+
+  const subtitle = !showEmail
+    ? 'Inicia sesión o crea tu cuenta'
+    : mode === 'signin'
       ? 'Inicia sesión para continuar'
       : mode === 'signup'
         ? 'Crea tu cuenta'
@@ -68,7 +95,7 @@ export default function Login() {
     <div className="flex min-h-screen items-center justify-center bg-base-200 px-4">
       <div className="card w-full max-w-sm border border-base-300 bg-base-100 shadow-sm">
         <div className="card-body">
-          <h1 className="text-center text-xl font-bold text-primary">English Learn</h1>
+          <h1 className="text-center text-xl font-bold text-secondary">English Learn</h1>
           <p className="text-center text-sm opacity-60">{subtitle}</p>
 
           {!supabaseConfigured && (
@@ -79,7 +106,31 @@ export default function Login() {
             </div>
           )}
 
-          <form onSubmit={onSubmit} className="mt-4 space-y-3">
+          <button
+            type="button"
+            onClick={onGoogle}
+            disabled={busy || !supabaseConfigured}
+            className="btn btn-outline mt-4 w-full gap-2"
+          >
+            <GoogleIcon />
+            Continuar con Google
+          </button>
+
+          {!showEmail && error && <p className="text-center text-sm text-error">{error}</p>}
+
+          {!showEmail ? (
+            <button
+              type="button"
+              onClick={() => setShowEmail(true)}
+              className="link link-hover mt-1 text-center text-sm opacity-70"
+            >
+              Usar correo y contraseña
+            </button>
+          ) : (
+            <>
+          <div className="divider my-1 text-xs opacity-60">o con correo</div>
+
+          <form onSubmit={onSubmit} className="space-y-3">
             <label className="form-control w-full">
               <span className="label-text mb-1">Email</span>
               <input
@@ -111,7 +162,7 @@ export default function Login() {
                     className="btn btn-outline join-item"
                     aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                   >
-                    {showPassword ? '🙈' : '👁️'}
+                    <EyeIcon open={showPassword} />
                   </button>
                 </div>
                 {mode === 'signin' && (
@@ -152,6 +203,8 @@ export default function Login() {
                 ? '¿Ya tienes cuenta? Inicia sesión'
                 : '← Volver a iniciar sesión'}
           </button>
+            </>
+          )}
         </div>
       </div>
     </div>

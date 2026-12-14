@@ -8,6 +8,8 @@ interface AuthContextValue {
   loading: boolean
   signIn: (email: string, password: string) => Promise<void>
   signUp: (email: string, password: string) => Promise<{ needsConfirmation: boolean }>
+  /** Inicia sesión (o crea la cuenta) con Google; redirige fuera de la app y vuelve a `redirectPath`. */
+  signInWithGoogle: (redirectPath?: string) => Promise<void>
   signOut: () => Promise<void>
   /** Envía el correo de recuperación con enlace a /reset-password. */
   resetPassword: (email: string) => Promise<void>
@@ -36,6 +38,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function signIn(email: string, password: string) {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
+    if (error) throw error
+  }
+
+  async function signInWithGoogle(redirectPath = '/') {
+    // Redirige a Google; al volver, supabase-js recoge la sesión del hash de la URL.
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: `${window.location.origin}${redirectPath}` },
+    })
     if (error) throw error
   }
 
@@ -69,6 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loading,
     signIn,
     signUp,
+    signInWithGoogle,
     signOut,
     resetPassword,
     updatePassword,

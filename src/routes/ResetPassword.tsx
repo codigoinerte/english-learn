@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
+import EyeIcon from '../components/EyeIcon'
 
 /**
  * Página a la que llega el enlace de recuperación. Supabase establece una
@@ -43,7 +44,7 @@ export default function ResetPassword() {
     <div className="flex min-h-screen items-center justify-center bg-base-200 px-4">
       <div className="card w-full max-w-sm border border-base-300 bg-base-100 shadow-sm">
         <div className="card-body">
-          <h1 className="text-center text-xl font-bold text-primary">Nueva contraseña</h1>
+          <h1 className="text-center text-xl font-bold text-secondary">Nueva contraseña</h1>
 
           {!loading && ready && !hasSession ? (
             <div className="alert alert-warning mt-2 text-sm">
@@ -74,7 +75,7 @@ export default function ResetPassword() {
                     className="btn btn-outline join-item"
                     aria-label={show ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                   >
-                    {show ? '🙈' : '👁️'}
+                    <EyeIcon open={show} />
                   </button>
                 </div>
               </label>

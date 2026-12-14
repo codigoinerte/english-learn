@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../auth/AuthProvider'
 import { useSettings } from '../hooks/useSettings'
 import { listSearches, deleteSearch } from '../lib/searches'
+import { hasAiKey } from '../lib/settings'
 import TranslationCard from '../components/TranslationCard'
 import ActivityRunner from '../components/ActivityRunner'
+import ApiKeyGate from '../components/ApiKeyGate'
 import Spinner from '../components/Spinner'
 import type { SearchRecord } from '../types'
 
@@ -63,9 +65,15 @@ export default function History() {
     <div>
       <h1 className="text-xl font-semibold">Historial</h1>
 
+      {!hasAiKey(settings) && (
+        <div className="mt-3">
+          <ApiKeyGate feature="Practicar ejercicios desde el historial" />
+        </div>
+      )}
+
       {selected ? (
         <div className="mt-4">
-          <button onClick={() => setSelected(null)} className="btn btn-ghost btn-sm mb-3 text-primary">
+          <button onClick={() => setSelected(null)} className="btn btn-ghost btn-sm mb-3 text-secondary">
             ← Volver al historial
           </button>
           <TranslationCard
