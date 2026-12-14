@@ -3,7 +3,6 @@ import type { Example, TranslationResult, UserSettings } from '../types'
 import { generateMoreExamples } from '../ai/translate'
 import ExampleList from './ExampleList'
 import ChunkBreakdown from './ChunkBreakdown'
-import ApiKeyGate from './ApiKeyGate'
 import ImagesSection from './ImagesSection'
 
 interface Props {
@@ -50,7 +49,7 @@ export default function TranslationCard({
     Boolean(result.notes)
 
   return (
-    <div className="card border border-base-300 bg-base-100">
+    <div className="card rounded-3xl border border-base-300 bg-base-100">
       <div className="card-body gap-0 p-6">
         {variant === 'full' && (
           <>
@@ -68,19 +67,18 @@ export default function TranslationCard({
                 {!result.enriched && <span className="badge badge-ghost badge-sm">básico</span>}
               </div>
             </div>
-            <p className="mt-3 text-xl text-primary">{result.primaryTranslation}</p>
+            <p className="mt-3 font-serif text-xl italic text-secondary">
+              {result.primaryTranslation}
+            </p>
             {onPractice && canEnrich && (
-              <button onClick={onPractice} className="btn btn-primary btn-sm mt-3 self-start">
+              <button
+                onClick={onPractice}
+                className="btn btn-primary btn-sm mt-3 self-start rounded-full"
+              >
                 🎯 Practicar
               </button>
             )}
           </>
-        )}
-
-        {!result.enriched && !readOnly && (
-          <div className={variant === 'full' ? 'mt-4' : ''}>
-            <ApiKeyGate feature="Los sentidos, ejemplos y el desglose de idioms" />
-          </div>
         )}
 
         {variant === 'details' && result.enriched && !hasDetails && (
@@ -99,7 +97,7 @@ export default function TranslationCard({
               return (
                 <div key={idx} className="rounded-lg border border-base-300 p-4">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-semibold uppercase text-primary">
+                    <span className="text-xs font-semibold uppercase text-secondary">
                       {s.partOfSpeech}
                     </span>
                     {s.register && <span className="badge badge-ghost badge-sm">{s.register}</span>}
@@ -117,7 +115,7 @@ export default function TranslationCard({
                         ])
                       }
                       disabled={busyIdx === idx}
-                      className="btn btn-ghost btn-xs mt-3 text-primary"
+                      className="btn btn-ghost btn-xs mt-3 text-secondary"
                     >
                       {busyIdx === idx ? 'Generando…' : '+ Generar más ejemplos'}
                     </button>

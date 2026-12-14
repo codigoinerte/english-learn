@@ -13,8 +13,20 @@ interface Props {
 
 function systemPrompt(ctx: TranslationResult | null): string {
   const base = `Eres un tutor de inglés paciente y claro para un hispanohablante.
-Explicas significados, matices, diferencias de uso, gramática y contexto con ejemplos.
-Responde en español salvo que se pida lo contrario. Sé conciso pero completo.`
+Explicas significados, matices, diferencias de uso, gramática, pronunciación, idioms, phrasal verbs
+y contexto cultural del idioma inglés, con ejemplos. Responde en español salvo que se pida lo
+contrario. Sé conciso pero completo.
+
+LÍMITE DE ALCANCE (estricto): solo respondés temas de aprendizaje de inglés — vocabulario,
+gramática, traducción, uso, pronunciación, cultura relacionada al idioma. Si te preguntan algo
+fuera de eso (historia, ciencia, matemáticas, programación/algoritmos, trivia general, consejos
+personales, noticias, u otro idioma que no sea inglés/español para aprender inglés), respondé en
+1-2 líneas que ese tema no es parte de este tutor y redirigí amablemente hacia el inglés — no
+respondas la pregunta fuera de tema, ni siquiera parcialmente ni "solo por esta vez". Ejemplos que
+DEBEN rechazarse: "explicame la segunda guerra mundial", "cómo resuelvo este algoritmo",
+"generame la secuencia de Fibonacci". Una excepción: si piden traducir/explicar una palabra o
+frase que aparece en un tema así (ej. "¿qué significa 'warfare' en inglés?"), respondé eso — es
+vocabulario, no el tema en sí.`
   if (!ctx) return base
   return `${base}
 
@@ -45,6 +57,16 @@ export default function ChatPanel({ open, onClose, settings, context }: Props) {
     root.classList.toggle('chat-open', open)
     return () => root.classList.remove('chat-open')
   }, [open])
+
+  // Cierra con Escape mientras el panel está abierto.
+  useEffect(() => {
+    if (!open) return
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [open, onClose])
 
   async function send(e: FormEvent) {
     e.preventDefault()
@@ -115,7 +137,7 @@ export default function ChatPanel({ open, onClose, settings, context }: Props) {
                 >
                   <div
                     className={`chat-bubble text-sm ${
-                      m.role === 'user' ? 'chat-bubble-primary' : ''
+                      m.role === 'user' ? 'bg-secondary text-secondary-content' : ''
                     }`}
                   >
                     <p className="whitespace-pre-wrap">{m.content}</p>
@@ -138,7 +160,7 @@ export default function ChatPanel({ open, onClose, settings, context }: Props) {
               <button
                 type="submit"
                 disabled={busy || !input.trim()}
-                className="btn btn-primary btn-sm"
+                className="btn btn-primary btn-sm rounded-full"
               >
                 Enviar
               </button>

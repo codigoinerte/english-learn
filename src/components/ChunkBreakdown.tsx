@@ -9,25 +9,27 @@ export default function ChunkBreakdown({ chunks }: { chunks: Chunk[] }) {
   return (
     <div className="mt-4">
       <h3 className="text-sm font-semibold">Desglose por partes</h3>
-      <div className="mt-2 space-y-2">
+      <div className="mt-2 space-y-3">
         {chunks.map((c, i) => {
           const differs =
             c.literal &&
             c.meaning &&
             c.literal.trim().toLowerCase() !== c.meaning.trim().toLowerCase()
           return (
-            <div key={i} className="rounded-lg border border-base-300 bg-base-200 p-3">
-              <span className="font-medium">{c.text}</span>
-              <p className="mt-1 text-sm">
+            <div key={i} className="rounded-2xl bg-neutral p-4 text-neutral-content">
+              <p className="text-xs font-semibold uppercase tracking-wide text-primary">
+                Chunk · "{c.text}"
+              </p>
+              <p className="mt-1.5 text-sm">
                 <span className="font-medium">Significado:</span> {c.meaning}
               </p>
               {differs && (
-                <p className="mt-0.5 text-xs opacity-60">
+                <p className="mt-0.5 text-xs opacity-70">
                   <span className="font-medium">Literal:</span> {c.literal}
                 </p>
               )}
               {c.note && (
-                <p className="mt-1.5 whitespace-normal break-words rounded-md bg-primary/15 px-2 py-1 text-xs leading-snug text-primary">
+                <p className="mt-1.5 whitespace-normal break-words text-sm leading-snug opacity-90">
                   {c.note}
                 </p>
               )}
